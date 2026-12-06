@@ -219,6 +219,24 @@ export class EventService<TextAttributes extends BaseTextAttributes> {
     }
     if (!inlineRange) return;
 
+    // Firefox may provide no usable target range for forward deletion. Native
+    // editing is prevented above, so expand the caret range ourselves instead
+    // of passing a zero-length deletion to transformInput.
+    if (
+      event.inputType === 'deleteContentForward' &&
+      inlineRange.length === 0
+    ) {
+      const segment = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+        .segment(this.editor.yTextString)
+        .containing(inlineRange.index);
+      if (segment) {
+        inlineRange = {
+          index: inlineRange.index,
+          length: segment.index + segment.segment.length - inlineRange.index,
+        };
+      }
+    }
+
     if (IS_ANDROID) {
       this.editor.rerenderWholeEditor();
       await this.editor.waitForUpdate();

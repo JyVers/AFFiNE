@@ -6,6 +6,51 @@ import { InlineEditor } from '../../inline/index.js';
 
 effects();
 
+test.each([
+  // text, caret index, selection length, target length (-1 = outside), result
+  ['hello', 0, 0, null, 'ello'],
+  ['hello', 2, 0, null, 'helo'],
+  ['hello', 5, 0, null, 'hello'],
+  ['', 0, 0, null, ''],
+  ['👨‍👩‍👧‍👦hello', 0, 0, null, 'hello'],
+  ['e\u0301hello', 0, 0, null, 'hello'],
+  ['hello', 0, 0, -1, 'ello'],
+  ['hello', 0, 0, 0, 'ello'],
+  ['hello', 0, 0, 1, 'ello'],
+  ['hello', 0, 2, 0, 'llo'],
+])(
+  'forward delete: %s at %i, selection %i, target %s → %s',
+  async (text, index, length, targetLength, expected) => {
+    const ctx = await setupInlineEditor(text);
+    try {
+      const range = ctx.editor.toDomRange({ index, length });
+      expect(range).not.toBeNull();
+      setNativeSelection(range!);
+      const target =
+        targetLength !== null && targetLength >= 0
+          ? ctx.editor.toDomRange({ index, length: targetLength })!
+          : document.createRange();
+      if (targetLength === -1) target.selectNodeContents(ctx.outside);
+      const event = {
+        inputType: 'deleteContentForward',
+        data: null,
+        dataTransfer: null,
+        preventDefault: vi.fn(),
+        stopPropagation: vi.fn(),
+        getTargetRanges: () => (targetLength === null ? [] : [target]),
+      } as unknown as InputEvent;
+
+      await (ctx.editor.eventService as any)._onBeforeInput(event);
+
+      expect(event.preventDefault).toHaveBeenCalledOnce();
+      expect(ctx.editor.yTextString).toBe(expected);
+      expect(ctx.editor.getInlineRange()).toEqual({ index, length: 0 });
+    } finally {
+      await teardownInlineEditor(ctx);
+    }
+  }
+);
+
 async function setupInlineEditor(text: string) {
   const yDoc = new Y.Doc();
   const yText = yDoc.getText('text');
